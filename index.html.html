@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="ms" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Monitor Bil Bulanan</title>
+    <!-- Sokongan PWA & Tema Telefon -->
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#10b981">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        emerald: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            900: '#064e3b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Sembunyikan scrollbar untuk navigasi bulan melintang yang kemas */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Animasi lancar */
+        .tap-highlight-transparent {
+            -webkit-tap-highlight-color: transparent;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .modal-sheet {
+            animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-emerald-500 selection:text-white tap-highlight-transparent">
+
+    <!-- Bekas Utama Berpusat Mesra Telefon (Max Width 480px pada desktop, penuh pada telefon) -->
+    <div id="app-container" class="max-w-md mx-auto min-h-screen bg-slate-50 dark:bg-slate-900 shadow-2xl relative flex flex-col pb-24">
+
+        <!-- Pengepala Atas (Header) -->
+        <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 py-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-md shadow-emerald-600/20">
+                    <i data-lucide="wallet" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold tracking-tight leading-tight">Monitor Bil Bulanan</h1>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Jadual Pembayaran v11</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <!-- Butang Tema Gelap/Terang -->
+                <button onclick="toggleTheme()" aria-label="Tukar Tema" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition active:scale-95">
+                    <i id="theme-icon" data-lucide="moon" class="w-4 h-4"></i>
+                </button>
+                <!-- Butang Menu Data (Import/Eksport/Reset) -->
+                <button onclick="openDataModal()" aria-label="Pengurusan Data" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition active:scale-95">
+                    <i data-lucide="folder-sync" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Pemberitahuan Toast (Ganti alert) -->
+        <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2 w-[90%] max-w-sm">
+            <div class="bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700/60 flex items-center gap-2.5 text-xs font-medium">
+                <span id="toast-icon" class="text-emerald-400 shrink-0"><i data-lucide="check-circle-2" class="w-4 h-4"></i></span>
+                <span id="toast-message">Berjaya dikemas kini</span>
+            </div>
+        </div>
+
+        <!-- Bar Pemilihan Bulan (Scroll Melintang Mesra Ibu Jari) -->
+        <div class="bg-white dark:bg-slate-900 border-b border-slate-200/70 dark:border-slate-800/80 py-2.5">
+            <div id="month-selector" class="flex items-center gap-2 overflow-x-auto no-scrollbar px-4">
+                <!-- Dijana secara dinamik oleh JS -->
+            </div>
+        </div>
+
+        <!-- Kandungan Tab 1: Utama (Senarai & Ringkasan Bil) -->
+        <main id="view-home" class="flex-1 px-4 pt-4 space-y-4">
+            
+            <!-- Kad Ringkasan Kewangan Bulan Dipilih -->
+            <section id="summary-card" class="rounded-2xl p-4 text-white shadow-lg transition-all duration-300 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 relative overflow-hidden">
+                <!-- Hiasan Latar -->
+                <div class="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-white/5 blur-xl pointer-events-none"></div>
+                <div class="absolute -left-6 -bottom-10 w-28 h-28 rounded-full bg-emerald-500/10 blur-xl pointer-events-none"></div>
+
+                <div class="flex items-start justify-between mb-3 relative z-10">
+                    <div>
+                        <span id="summary-month-label" class="text-xs font-semibold uppercase tracking-wider text-slate-300">Disember 2026</span>
+                        <div class="flex items-baseline gap-2 mt-0.5">
+                            <h2 id="summary-total" class="text-2xl font-extrabold tracking-tight">RM 0.00</h2>
+                            <span class="text-xs text-slate-400">Komitmen</span>
+                        </div>
+                    </div>
+                    <span id="summary-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                        SELESAI 100%
+                    </span>
+                </div>
+
+                <!-- Bar Kemajuan (Progress Bar) -->
+                <div class="mb-3.5 relative z-10">
+                    <div class="flex justify-between text-[11px] font-medium mb-1 text-slate-300">
+                        <span>Kemajuan Bayaran</span>
+                        <span id="summary-percent" class="font-bold text-white">100%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-700/80 rounded-full overflow-hidden p-0.5">
+                        <div id="summary-progress-bar" class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: 100%"></div>
+                    </div>
+                </div>
+
+                <!-- Grid 3 Metrik Utama -->
+                <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/10 relative z-10">
+                    <div class="bg-white/5 rounded-xl p-2">
+                        <p class="text-[10px] text-slate-400 font-medium">Telah Dibayar</p>
+                        <p id="summary-paid" class="text-xs sm:text-sm font-bold text-emerald-400 mt-0.5">RM 0.00</p>
+                    </div>
+                    <div class="bg-white/5 rounded-xl p-2">
+                        <p class="text-[10px] text-slate-400 font-medium">Baki Belum Bayar</p>
+                        <p id="summary-unpaid" class="text-xs sm:text-sm font-bold text-amber-300 mt-0.5">RM 0.00</p>
+                    </div>
+                    <div class="bg-white/5 rounded-xl p-2">
+                        <p class="text-[10px] text-slate-400 font-medium">Sasaran / Hari</p>
+                        <p id="summary-daily" class="text-xs sm:text-sm font-bold text-sky-300 mt-0.5">RM 0.00</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Bar Carian & Penapis Status -->
+            <section class="space-y-2.5">
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="search-input" oninput="renderBills()" placeholder="Cari bil, platform (cth: Maxis, TikTok)..." class="w-full pl-10 pr-9 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-xl text-xs font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition">
+                    <button id="clear-search" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <!-- Pil Penapis Status -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-xl flex-1">
+                        <button onclick="setFilter('ALL')" id="filter-ALL" class="filter-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition">Semua</button>
+                        <button onclick="setFilter('UNPAID')" id="filter-UNPAID" class="filter-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition">Belum Bayar</button>
+                        <button onclick="setFilter('PAID')" id="filter-PAID" class="filter-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition">Dah Bayar</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tajuk Senarai & Bilangan Item -->
+            <div class="flex items-center justify-between px-0.5">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Senarai Bil (<span id="bill-count">0</span>)</h3>
+                <span class="text-[11px] text-slate-400">Ketik kad untuk kemas kini</span>
+            </div>
+
+            <!-- Senarai Kad Bil -->
+            <section id="bills-list" class="space-y-2.5 pb-4">
+                <!-- Dijana secara dinamik -->
+            </section>
+        </main>
+
+        <!-- Kandungan Tab 2: Analitik & Ringkasan Platform -->
+        <main id="view-analytics" class="hidden flex-1 px-4 pt-4 space-y-4 pb-6">
+            <!-- Kad Ringkasan Keseluruhan -->
+            <section class="bg-white dark:bg-slate-800/90 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/70 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="text-sm font-bold">Pecahan Platform (<span id="analytics-month-title">Dis 2026</span>)</h2>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Agihan komitmen mengikut penyedia perkhidmatan</p>
+                    </div>
+                    <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <i data-lucide="pie-chart" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="platform-breakdown" class="space-y-3 mt-4">
+                    <!-- Bar pecahan platform dijana JS -->
+                </div>
+            </section>
+
+            <!-- Kad Jadual Ringkasan Semua Bulan (Dis 2026 - Nov 2027) -->
+            <section class="bg-white dark:bg-slate-800/90 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/70 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="text-sm font-bold">Ringkasan Semua Bulan</h2>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Disember 2026 – November 2027</p>
+                    </div>
+                    <span id="grand-total-badge" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                        RM 0.00
+                    </span>
+                </div>
+                <div id="all-months-summary" class="divide-y divide-slate-100 dark:divide-slate-700/70">
+                    <!-- Senarai ringkasan setiap bulan dijana JS -->
+                </div>
+            </section>
+        </main>
+
+        <!-- Butang Terapung "+ Tambah Bil" -->
+        <button onclick="openAddModal()" class="fixed bottom-20 right-4 sm:right-[calc(50%-210px)] z-30 flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-3.5 rounded-2xl shadow-lg shadow-emerald-600/30 transition transform active:scale-95">
+            <i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>
+            <span>Tambah Bil</span>
+        </button>
+
+        <!-- Navigasi Bawah (Bottom App Bar) -->
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-6 py-2 flex items-center justify-around">
+            <button onclick="switchTab('home')" id="nav-home" class="flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-emerald-600 dark:text-emerald-400 font-semibold transition">
+                <i data-lucide="receipt" class="w-5 h-5"></i>
+                <span class="text-[11px]">Senarai Bil</span>
+            </button>
+            <button onclick="switchTab('analytics')" id="nav-analytics" class="flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-medium transition">
+                <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+                <span class="text-[11px]">Analitik & Jadual</span>
+            </button>
+        </nav>
+
+    </div>
+
+    <!-- MODAL 1: Butiran & Kemas Kini Status Bayaran Bil -->
+    <div id="detail-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+        <div class="modal-sheet bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4 sm:hidden"></div>
+            
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div>
+                    <span id="modal-platform-badge" class="inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 mb-1.5">Platform</span>
+                    <h3 id="modal-title" class="text-base font-bold leading-snug">Nama Item Bil</h3>
+                </div>
+                <button onclick="closeModal('detail-modal')" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Maklumat Terperinci -->
+            <div class="bg-slate-50 dark:bg-slate-800/70 rounded-2xl p-3.5 space-y-2.5 text-xs mb-4 border border-slate-200/60 dark:border-slate-700/60">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Amaun Bil</span>
+                    <span id="modal-amount" class="font-extrabold text-sm text-slate-900 dark:text-white">RM 0.00</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Tarikh Akhir (Due)</span>
+                    <span id="modal-due" class="font-semibold">-</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Ansuran</span>
+                    <span id="modal-installment" class="font-semibold">-</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">No. Rujukan / Akaun</span>
+                    <span id="modal-ref" class="font-mono text-[11px] font-medium text-slate-700 dark:text-slate-300 text-right max-w-[60%] break-all">-</span>
+                </div>
+            </div>
+
+            <!-- Borang Kemas Kini Bayaran -->
+            <form id="update-bill-form" onsubmit="saveBillUpdate(event)" class="space-y-3">
+                <input type="hidden" id="edit-bill-id">
+                
+                <div>
+                    <label class="block text-xs font-semibold mb-1.5 text-slate-700 dark:text-slate-300">Status Bayaran</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="edit-status" value="DAH BAYAR" class="peer sr-only" onchange="togglePaymentFields()">
+                            <div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-center text-xs font-bold peer-checked:bg-emerald-50 dark:peer-checked:bg-emerald-950/60 peer-checked:border-emerald-500 peer-checked:text-emerald-600 dark:peer-checked:text-emerald-400 transition">
+                                ✓ DAH BAYAR
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="edit-status" value="BELUM BAYAR" class="peer sr-only" onchange="togglePaymentFields()">
+                            <div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-center text-xs font-bold peer-checked:bg-amber-50 dark:peer-checked:bg-amber-950/60 peer-checked:border-amber-500 peer-checked:text-amber-600 dark:peer-checked:text-amber-400 transition">
+                                ⏳ BELUM BAYAR
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div id="payment-extra-fields" class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 text-slate-600 dark:text-slate-400">Tarikh Bayar</label>
+                        <input type="text" id="edit-paid-date" placeholder="cth: 11/12/2026" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 text-slate-600 dark:text-slate-400">Kaedah Bayaran</label>
+                        <input type="text" id="edit-method" placeholder="cth: Maybank2u / Touch 'n Go" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium">
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 pt-2">
+                    <button type="button" onclick="deleteCurrentBill()" class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition" title="Padam Bil">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                    <button type="submit" class="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition">
+                        Simpan Perubahan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Tambah Bil Baharu -->
+    <div id="add-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+        <div class="modal-sheet bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4 sm:hidden"></div>
+            
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold">Tambah Bil Baharu</h3>
+                <button onclick="closeModal('add-modal')" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form onsubmit="addNewBill(event)" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Bulan</label>
+                        <select id="new-month" required class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+                            <!-- Pilihan bulan diisi oleh JS -->
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Tarikh Due</label>
+                        <input type="text" id="new-due" required placeholder="cth: 15 Jan 2027" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Platform / Penyedia</label>
+                    <input type="text" id="new-platform" list="platform-suggestions" required placeholder="cth: TikTok PayLater, SPayLater, TNB..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+                    <datalist id="platform-suggestions">
+                        <option value="TikTok PayLater">
+                        <option value="SPayLater">
+                        <option value="Maxis Postpaid">
+                        <option value="Unifi Home 300Mbps">
+                        <option value="TNB / Elektrik">
+                        <option value="Air / Utiliti">
+                    </datalist>
+                </div>
+
+                <div>
+                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Butiran Bil / Nama Item</label>
+                    <input type="text" id="new-item" required placeholder="cth: Langganan Bulanan / Pembelian Shopee" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Amaun (RM)</label>
+                        <input type="number" step="0.01" min="0.01" id="new-amount" required placeholder="0.00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Ansuran</label>
+                        <input type="text" id="new-installment" value="1/1" placeholder="cth: 1/3 atau Bulanan" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Status Awal</label>
+                        <select id="new-status" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+                            <option value="BELUM BAYAR">BELUM BAYAR</option>
+                            <option value="DAH BAYAR">DAH BAYAR</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">No. Rujukan / Akaun</label>
+                        <input type="text" id="new-ref" placeholder="Pilihan (cth: No. Akaun)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3 mt-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md shadow-emerald-600/20 transition">
+                    Tambah ke Jadual
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Pengurusan Data & Google Sheets Sync (CSV / JSON) -->
+    <div id="data-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+        <div class="modal-sheet bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl">
+            <div class="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4 sm:hidden"></div>
+            
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h3 class="text-base font-bold">Segerak & Sandaran Data</h3>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Eksport atau import fail CSV untuk Google Sheets</p>
+                </div>
+                <button onclick="closeModal('data-modal')" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="space-y-2.5 text-xs">
+                <!-- Eksport CSV -->
+                <button onclick="exportCSV()" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition">
+                    <div class="flex items-center gap-3 text-left">
+                        <div class="p-2 rounded-xl bg-emerald-600 text-white">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <p class="font-bold">Muat Turun CSV (Google Sheets)</p>
+                            <p class="text-[11px] opacity-80">Simpan semua rekod terkini dalam format .csv</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+
+                <!-- Import CSV -->
+                <label class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <div class="flex items-center gap-3 text-left">
+                        <div class="p-2 rounded-xl bg-sky-600 text-white">
+                            <i data-lucide="upload" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <p class="font-bold">Import Fail CSV</p>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">Muat naik fail CSV daripada Google Sheets</p>
+                        </div>
+                    </div>
+                    <input type="file" accept=".csv" onchange="importCSV(event)" class="hidden">
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </label>
+
+                <!-- Reset ke Data Asal -->
+                <div class="pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <button id="reset-confirm-btn" onclick="handleResetData()" class="w-full py-2.5 px-3 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold text-center transition">
+                        Tetapkan Semula ke Data Asal Google Sheets (v11)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. DATA AWAL LENGKAP DARI GOOGLE SHEETS v11
+        // ==========================================
+        const MONTHS_LIST = [
+            { id: 'Dis_2026', label: 'Dis 2026', fullLabel: 'Disember 2026' },
+            { id: 'Jan_2027', label: 'Jan 2027', fullLabel: 'Januari 2027' },
+            { id: 'Feb_2027', label: 'Feb 2027', fullLabel: 'Februari 2027' },
+            { id: 'Mac_2027', label: 'Mac 2027', fullLabel: 'Mac 2027' },
+            { id: 'Apr_2027', label: 'Apr 2027', fullLabel: 'April 2027' },
+            { id: 'Mei_2027', label: 'Mei 2027', fullLabel: 'Mei 2027' },
+            { id: 'Jun_2027', label: 'Jun 2027', fullLabel: 'Jun 2027' },
+            { id: 'Jul_2027', label: 'Jul 2027', fullLabel: 'Julai 2027' },
+            { id: 'Ogs_2027', label: 'Ogs 2027', fullLabel: 'Ogos 2027' },
+            { id: 'Sep_2027', label: 'Sep 2027', fullLabel: 'September 2027' },
+            { id: 'Okt_2027', label: 'Okt 2027', fullLabel: 'Oktober 2027' },
+            { id: 'Nov_2027', label: 'Nov 2027', fullLabel: 'November 2027' }
+        ];
+
+        const INITIAL_BILLS = [
+            // --- DISEMBER 2026 (Jumlah Tepat: RM 471.69 - SELESAI 100%) ---
+            {
+                id: 'dis-1',
+                month: 'Dis_2026',
+                dueDate: '01 Dis 2026',
+                platform: 'TikTok PayLater',
+                item: 'Samyang ramen mee',
+                installment: '1/1',
+                amount: 20.20,
+                status: 'DAH BAYAR',
+                paidDate: '23/11/2026',
+                method: 'TikTok Pay Balance',
+                reference: 'Order #261123202103'
+            },
+            {
+                id: 'dis-2',
+                month: 'Dis_2026',
+                dueDate: '01 Dis 2026',
+                platform: 'TikTok PayLater',
+                item: 'Diviloo 9PM Black Perfume',
+                installment: '2/3',
+                amount: 5.63,
+                status: 'DAH BAYAR',
+                paidDate: '23/11/2026',
+                method: 'TikTok Pay Balance',
+                reference: 'Order #261123202103'
+            },
+            {
+                id: 'dis-3',
+                month: 'Dis_2026',
+                dueDate: '02 Dis 2026',
+                platform: 'Maxis Postpaid',
+                item: 'Bil Telefon Bulanan Maxis',
+                installment: 'Bulanan',
+                amount: 83.75,
+                status: 'DAH BAYAR',
+                paidDate: '02/12/2026',
+                method: 'Online Banking',
+                reference: 'Akaun 5576263072'
+            },
+            {
+                id: 'dis-4',
+                month: 'Dis_2026',
+                dueDate: '10 Dis 2026',
+                platform: 'SPayLater',
+                item: 'Ansuran SPayLater Disember',
+                installment: 'Bulanan',
+                amount: 193.41,
+                status: 'DAH BAYAR',
+                paidDate: '08/12/2026',
+                method: 'ShopeePay',
+                reference: 'Penyata Dis 2026'
+            },
+            {
+                id: 'dis-5',
+                month: 'Dis_2026',
+                dueDate: '13 Dis 2026',
+                platform: 'Unifi Home 300Mbps',
+                item: 'Bil Internet Unifi Home',
+                installment: 'Bulanan',
+                amount: 168.70,
+                status: 'DAH BAYAR',
+                paidDate: '10/12/2026',
+                method: 'Auto Debit / FPX',
+                reference: 'Akaun 1067354793'
+            },
+
+            // --- JANUARI 2027 (Jumlah Tepat: RM 790.05 - BELUM BAYAR) ---
+            {
+                id: 'jan-1',
+                month: 'Jan_2027',
+                dueDate: '01 Jan 2027',
+                platform: 'TikTok PayLater',
+                item: '[11.11 Year End Sale] Item',
+                installment: '1/1',
+                amount: 37.56,
+                status: 'BELUM BAYAR',
+                paidDate: '',
+                method: '',
+                reference: 'Transaksi 6 Dis 2026'
+            },
+            {
+                id: 'jan-2',
+                month: 'Jan_2027',
+                dueDate: '01 Jan 2027',
+                platform: 'TikTok PayLater',
+                item: '(11.11 Mega Sales) Item',
+                installment: '1/1',
+                amount: 19.80,
+                status: 'BELUM BAYAR',
+                paidDate: '',
+                method: '',
+                reference: 'Transaksi 29 Nov 2026'
+            },
+            {
+                id: 'jan-3',
+                month: 'Jan_2027',
+                dueDate: '01 Jan 2027',
+                platform: 'TikTok PayLater',
+                item: 'Diviloo 9PM Black Perfume',
+                installment: '3/3',
+                amount: 5.63,
+                status: 'BELUM BAYAR',
+                paidDate: '',
+                method: '',
+                reference: 'Order #261123202103'
+            },
+            {
+                id: 'jan-4',
+                month: 'Jan_2027',
+                dueDate: '02 Jan 2027',
+                platform: 'Maxis Postpaid',
+                item: 'Bil Telefon Bulanan Maxis',
+                installment: 'Bulanan',
+                amount: 83.75,
+                status: 'BELUM BAYAR',
+                paidDate: '',
+                method: '',
+                reference: 'Akaun 5576263072'
+            },
+            {
+                id: 'jan-5',
+                month: 'Jan_2027',
+                dueDate: '10 Jan 2027',
+                platform: 'SPayLater',
+                item: 'Ansuran & Pembelian SPayLater Januari',
+                installment: 'Bulanan',
+                amount: 474.61,
+                status: 'BELUM BAYAR',
+                paidDate: '',
+                method: '',
+                reference: 'Penyata Jan 2027'
+            },
+            {
+                id: 'jan-6',
+                month: 'Jan_2027',
+                dueDate: '13 Jan 2027',
+                platform: 'Unifi Home 300Mbps',
+                item: 'Bil Internet Unifi Home',
+                installment: 'Bulanan',
+                amount: 168.70,
+                status: 'BELUM BAYAR',
+                paidDate: '',
+                method: '',
+                reference: 'Akaun 1067354793'
+            }
+        ];
+
+        // Jana rekod automatik untuk Feb 2027 hingga Nov 2027 berdasarkan data Google Sheets
+        const SPAYLATER_2027 = {
+            'Feb_2027': 110.83,
+            'Mac_2027': 110.86,
+            'Apr_2027': 78.95,
+            'Mei_2027': 78.95,
+            'Jun_2027': 78.94,
+            'Jul_2027': 72.55,
+            'Ogs_2027': 72.58,
+            'Sep_2027': 39.18,
+            'Okt_2027': 10.75,
+            'Nov_2027': 0.00
+        };
+
+        const MONTH_SHORT_MY = {
+            'Feb_2027': 'Feb 2027',
+            'Mac_2027': 'Mac 2027',
+            'Apr_2027': 'Apr 2027',
+            'Mei_2027': 'Mei 2027',
+            'Jun_2027': 'Jun 2027',
+            'Jul_2027': 'Jul 2027',
+            'Ogs_2027': 'Ogs 2027',
+            'Sep_2027': 'Sep 2027',
+            'Okt_2027': 'Okt 2027',
+            'Nov_2027': 'Nov 2027'
+        };
+
+        Object.keys(MONTH_SHORT_MY).forEach(mKey => {
+            const mText = MONTH_SHORT_MY[mKey];
+            // Maxis Postpaid 2hb
+            INITIAL_BILLS.push({
+                id: `${mKey}-maxis`,
+                month: mKey,
+                dueDate: `02 ${mText}`,
+                platform: 'Maxis Postpaid',
+                item: 'Bil Telefon Bulanan Maxis',
+                installment: 'Bulanan',
+                amount: 83.75,
+                status: 'BELUM BAYAR',
+                paidDate: '',
+                method: '',
+                reference: 'Akaun 5576263072'
+            });
+            // SPayLater 10hb (jika ada amaun > 0)
+            if (SPAYLATER_2027[mKey] > 0) {
+                INITIAL_BILLS.push({
+                    id: `${mKey}-spay`,
+                    month: mKey,
+                    dueDate: `10 ${mText}`,
+                    platform: 'SPayLater',
+                    item: `Ansuran SPayLater ${mText}`,
+                    installment: 'Ansuran',
+                    amount: SPAYLATER_2027[mKey],
+                    status: 'BELUM BAYAR',
+                    paidDate: '',
+                    method: '',
+                    reference: `Penyata ${mText}`
+                });
+            }
+            // Unifi Home 13hb
+            INITIAL_BILLS.push({
+                id: `${mKey}-unifi`,
+                month: mKey,
+                dueDate: `13 ${mText}`,
+                platform: 'Unifi Home 300Mbps',
+                item: 'Bil Internet Unifi Home',
+                installment: 'Bulanan',
+                amount: 168.70,
+                status: 'BELUM BAYAR',
+                paidDate: '',
+                method: '',
+                reference: 'Akaun 1067354793'
+            });
+        });
+
+        // ==========================================
+        // 2. PENGURUSAN STATE & PENYIMPANAN (LOCALSTORAGE)
+        // ==========================================
+        const STORAGE_KEY = 'monitor_bil_bulanan_v11_data';
+        const THEME_KEY = 'monitor_bil_theme';
+
+        let bills = [];
+        let selectedMonth = 'Jan_2027'; // Lalai pada Januari 2027 supaya pengguna terus nampak bil aktif & Disember selesai
+        let currentFilter = 'ALL';
+        let activeTab = 'home';
+        let resetConfirmStage = false;
+
+        function loadData() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    bills = JSON.parse(saved);
+                } catch (e) {
+                    bills = JSON.parse(JSON.stringify(INITIAL_BILLS));
+                }
+            } else {
+                bills = JSON.parse(JSON.stringify(INITIAL_BILLS));
+                saveData();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
+        }
+
+        // ==========================================
+        // 3. FUNGSI PEMBANTU & FORMATTER
+        // ==========================================
+        function formatRM(num) {
+            return 'RM ' + Number(num || 0).toLocaleString('en-MY', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function getTodayFormatted() {
+            const now = new Date();
+            const d = String(now.getDate()).padStart(2, '0');
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const y = now.getFullYear();
+            return `${d}/${m}/${y}`;
+        }
+
+        function showToast(msg, isWarning = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+            
+            toastMsg.textContent = msg;
+            toastIcon.className = isWarning ? 'text-amber-400 shrink-0' : 'text-emerald-400 shrink-0';
+            
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(window.toastTimeout);
+            window.toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2600);
+        }
+
+        function getPlatformStyle(platform) {
+            const p = platform.toLowerCase();
+            if (p.includes('tiktok')) {
+                return { bg: 'bg-slate-900 dark:bg-slate-700', text: 'text-white', icon: 'shopping-bag' };
+            } else if (p.includes('spay')) {
+                return { bg: 'bg-orange-100 dark:bg-orange-950/70', text: 'text-orange-600 dark:text-orange-400', icon: 'credit-card' };
+            } else if (p.includes('maxis')) {
+                return { bg: 'bg-emerald-100 dark:bg-emerald-950/70', text: 'text-emerald-600 dark:text-emerald-400', icon: 'smartphone' };
+            } else if (p.includes('unifi')) {
+                return { bg: 'bg-amber-100 dark:bg-amber-950/70', text: 'text-amber-600 dark:text-amber-400', icon: 'wifi' };
+            }
+            return { bg: 'bg-sky-100 dark:bg-sky-950/70', text: 'text-sky-600 dark:text-sky-400', icon: 'receipt' };
+        }
+
+        // ==========================================
+        // 4. RENDER ANTARA MUKA (UI)
+        // ==========================================
+        function renderMonthSelector() {
+            const container = document.getElementById('month-selector');
+            container.innerHTML = MONTHS_LIST.map(m => {
+                const mBills = bills.filter(b => b.month === m.id);
+                const total = mBills.reduce((s, b) => s + b.amount, 0);
+                const unpaid = mBills.filter(b => b.status !== 'DAH BAYAR').reduce((s, b) => s + b.amount, 0);
+                const isDone = total > 0 && unpaid === 0;
+                const isSelected = m.id === selectedMonth;
+
+                let btnClass = isSelected
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25 border-emerald-600'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-transparent hover:bg-slate-200/70 dark:hover:bg-slate-700';
+
+                return `
+                    <button onclick="selectMonth('${m.id}')" class="shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold transition flex items-center gap-1.5 ${btnClass}">
+                        <span>${m.label}</span>
+                        ${isDone ? `<span class="w-2 h-2 rounded-full ${isSelected ? 'bg-white' : 'bg-emerald-500'}"></span>` : ''}
+                    </button>
+                `;
+            }).join('');
+
+            // Isi juga pilihan bulan pada modal Tambah Bil
+            const newMonthSelect = document.getElementById('new-month');
+            if (newMonthSelect) {
+                newMonthSelect.innerHTML = MONTHS_LIST.map(m => 
+                    `<option value="${m.id}" ${m.id === selectedMonth ? 'selected' : ''}>${m.fullLabel}</option>`
+                ).join('');
+            }
+        }
+
+        function renderSummaryCard() {
+            const monthObj = MONTHS_LIST.find(m => m.id === selectedMonth);
+            const mBills = bills.filter(b => b.month === selectedMonth);
+
+            const total = mBills.reduce((sum, b) => sum + b.amount, 0);
+            const paid = mBills.filter(b => b.status === 'DAH BAYAR').reduce((sum, b) => sum + b.amount, 0);
+            const unpaid = Math.max(0, total - paid);
+            const dailyTarget = total / 30;
+            const percent = total > 0 ? Math.round((paid / total) * 100) : 0;
+
+            document.getElementById('summary-month-label').textContent = monthObj ? monthObj.fullLabel : selectedMonth;
+            document.getElementById('summary-total').textContent = formatRM(total);
+            document.getElementById('summary-paid').textContent = formatRM(paid);
+            document.getElementById('summary-unpaid').textContent = formatRM(unpaid);
+            document.getElementById('summary-daily').textContent = formatRM(dailyTarget);
+            document.getElementById('summary-percent').textContent = `${percent}%`;
+            document.getElementById('summary-progress-bar').style.width = `${percent}%`;
+
+            const badge = document.getElementById('summary-badge');
+            const card = document.getElementById('summary-card');
+            const progressBar = document.getElementById('summary-progress-bar');
+
+            if (total > 0 && unpaid === 0) {
+                badge.textContent = 'SELESAI 100%';
+                badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide bg-emerald-400/20 text-emerald-300 border border-emerald-400/40';
+                card.className = 'rounded-2xl p-4 text-white shadow-lg transition-all duration-300 bg-gradient-to-br from-emerald-800 via-emerald-900 to-slate-950 relative overflow-hidden';
+                progressBar.className = 'h-full rounded-full bg-emerald-400 transition-all duration-500';
+            } else if (paid > 0) {
+                badge.textContent = 'SEPARA BAYAR';
+                badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide bg-sky-400/20 text-sky-300 border border-sky-400/40';
+                card.className = 'rounded-2xl p-4 text-white shadow-lg transition-all duration-300 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 relative overflow-hidden';
+                progressBar.className = 'h-full rounded-full bg-sky-400 transition-all duration-500';
+            } else {
+                badge.textContent = 'BELUM BAYAR';
+                badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide bg-amber-400/20 text-amber-300 border border-amber-400/40';
+                card.className = 'rounded-2xl p-4 text-white shadow-lg transition-all duration-300 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 relative overflow-hidden';
+                progressBar.className = 'h-full rounded-full bg-amber-400 transition-all duration-500';
+            }
+        }
+
+        function renderFilterButtons() {
+            ['ALL', 'UNPAID', 'PAID'].forEach(f => {
+                const btn = document.getElementById(`filter-${f}`);
+                if (f === currentFilter) {
+                    btn.className = 'filter-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs transition';
+                } else {
+                    btn.className = 'filter-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition';
+                }
+            });
+        }
+
+        function renderBills() {
+            const listContainer = document.getElementById('bills-list');
+            const searchInput = document.getElementById('search-input');
+            const clearBtn = document.getElementById('clear-search');
+            const query = searchInput.value.trim().toLowerCase();
+
+            if (query.length > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            let filtered = bills.filter(b => b.month === selectedMonth);
+
+            if (currentFilter === 'PAID') {
+                filtered = filtered.filter(b => b.status === 'DAH BAYAR');
+            } else if (currentFilter === 'UNPAID') {
+                filtered = filtered.filter(b => b.status !== 'DAH BAYAR');
+            }
+
+            if (query) {
+                filtered = filtered.filter(b => 
+                    b.item.toLowerCase().includes(query) ||
+                    b.platform.toLowerCase().includes(query) ||
+                    (b.reference && b.reference.toLowerCase().includes(query))
+                );
+            }
+
+            document.getElementById('bill-count').textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="bg-white dark:bg-slate-800/60 rounded-2xl p-8 text-center border border-dashed border-slate-300 dark:border-slate-700">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-2.5">
+                            <i data-lucide="inbox" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-xs font-bold text-slate-700 dark:text-slate-300">Tiada rekod bil ditemui</p>
+                        <p class="text-[11px] text-slate-400 mt-1">Cuba tukar penapis status atau tekan "+ Tambah Bil".</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            listContainer.innerHTML = filtered.map(bill => {
+                const isPaid = bill.status === 'DAH BAYAR';
+                const pStyle = getPlatformStyle(bill.platform);
+
+                return `
+                    <div onclick="openDetailModal('${bill.id}')" class="group bg-white dark:bg-slate-800/90 rounded-2xl p-3.5 border ${isPaid ? 'border-emerald-200/80 dark:border-emerald-900/50' : 'border-slate-200/90 dark:border-slate-700/80'} shadow-xs hover:shadow-md transition cursor-pointer active:scale-[0.99] flex items-center gap-3">
+                        
+                        <!-- Butang Tandakan Pantas (Quick Toggle Checkbox) -->
+                        <button type="button" onclick="quickToggleStatus(event, '${bill.id}')" aria-label="Tukar Status" class="shrink-0 w-7 h-7 rounded-xl border-2 flex items-center justify-center transition ${isPaid ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 text-transparent hover:border-emerald-500'}">
+                            <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+                        </button>
+
+                        <!-- Kandungan Bil -->
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-1.5 mb-1">
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${pStyle.bg} ${pStyle.text} truncate max-w-[140px]">
+                                    ${bill.platform}
+                                </span>
+                                <span class="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                    • Due ${bill.dueDate}
+                                </span>
+                            </div>
+                            <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate ${isPaid ? 'line-through decoration-slate-400/70 opacity-80' : ''}">
+                                ${bill.item}
+                            </h4>
+                            <div class="flex items-center gap-2 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                <span class="bg-slate-100 dark:bg-slate-700/70 px-1.5 py-0.5 rounded font-medium">${bill.installment}</span>
+                                ${isPaid && bill.paidDate ? `<span class="text-emerald-600 dark:text-emerald-400 font-semibold">✓ Dibayar ${bill.paidDate}</span>` : `<span class="truncate">${bill.reference || ''}</span>`}
+                            </div>
+                        </div>
+
+                        <!-- Amaun & Status Pill -->
+                        <div class="text-right shrink-0">
+                            <p class="text-sm font-extrabold ${isPaid ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}">
+                                ${formatRM(bill.amount)}
+                            </p>
+                            <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide ${isPaid ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'}">
+                                ${isPaid ? 'DAH BAYAR' : 'BELUM BAYAR'}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function renderAnalytics() {
+            const monthObj = MONTHS_LIST.find(m => m.id === selectedMonth);
+            document.getElementById('analytics-month-title').textContent = monthObj ? monthObj.label : selectedMonth;
+
+            // 1. Pecahan Platform untuk bulan dipilih
+            const mBills = bills.filter(b => b.month === selectedMonth);
+            const monthTotal = mBills.reduce((s, b) => s + b.amount, 0);
+            const platformMap = {};
+
+            mBills.forEach(b => {
+                platformMap[b.platform] = (platformMap[b.platform] || 0) + b.amount;
+            });
+
+            const sortedPlatforms = Object.entries(platformMap).sort((a, b) => b[1] - a[1]);
+            const breakdownContainer = document.getElementById('platform-breakdown');
+
+            if (sortedPlatforms.length === 0) {
+                breakdownContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">Tiada data bil untuk bulan ini.</p>`;
+            } else {
+                breakdownContainer.innerHTML = sortedPlatforms.map(([plat, amt]) => {
+                    const pct = monthTotal > 0 ? Math.round((amt / monthTotal) * 100) : 0;
+                    const pStyle = getPlatformStyle(plat);
+                    return `
+                        <div>
+                            <div class="flex items-center justify-between text-xs mb-1">
+                                <span class="font-bold text-slate-700 dark:text-slate-200">${plat}</span>
+                                <span class="font-bold">${formatRM(amt)} <span class="text-slate-400 font-normal">(${pct}%)</span></span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                                <div class="h-full rounded-full bg-emerald-500" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // 2. Ringkasan Semua Bulan (Dis 2026 - Nov 2027)
+            let grandTotal = 0;
+            const allMonthsContainer = document.getElementById('all-months-summary');
+
+            allMonthsContainer.innerHTML = MONTHS_LIST.map(m => {
+                const list = bills.filter(b => b.month === m.id);
+                const tot = list.reduce((s, b) => s + b.amount, 0);
+                const paid = list.filter(b => b.status === 'DAH BAYAR').reduce((s, b) => s + b.amount, 0);
+                const rem = Math.max(0, tot - paid);
+                grandTotal += tot;
+
+                const isComplete = tot > 0 && rem === 0;
+
+                return `
+                    <div onclick="jumpToMonth('${m.id}')" class="py-3 flex items-center justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 px-1.5 rounded-xl transition">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold">${m.fullLabel}</span>
+                                ${isComplete ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">SELESAI</span>' : ''}
+                            </div>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                Baki: <span class="${rem > 0 ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600 dark:text-emerald-400'}">${formatRM(rem)}</span> • Sasaran: ${formatRM(tot / 30)}/hari
+                            </p>
+                        </div>
+                        <div class="text-right flex items-center gap-2">
+                            <div>
+                                <p class="text-xs font-extrabold">${formatRM(tot)}</p>
+                                <p class="text-[10px] text-slate-400">${list.length} bil</p>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('grand-total-badge').textContent = `Jumlah: ${formatRM(grandTotal)}`;
+            lucide.createIcons();
+        }
+
+        function refreshAll() {
+            renderMonthSelector();
+            renderSummaryCard();
+            renderFilterButtons();
+            renderBills();
+            if (activeTab === 'analytics') {
+                renderAnalytics();
+            }
+        }
+
+        // ==========================================
+        // 5. INTERAKSI PENGGUNA
+        // ==========================================
+        function selectMonth(monthId) {
+            selectedMonth = monthId;
+            refreshAll();
+        }
+
+        function jumpToMonth(monthId) {
+            selectedMonth = monthId;
+            switchTab('home');
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            renderFilterButtons();
+            renderBills();
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            renderBills();
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            const homeView = document.getElementById('view-home');
+            const analyticsView = document.getElementById('view-analytics');
+            const navHome = document.getElementById('nav-home');
+            const navAnalytics = document.getElementById('nav-analytics');
+
+            if (tab === 'home') {
+                homeView.classList.remove('hidden');
+                analyticsView.classList.add('hidden');
+                navHome.className = 'flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-emerald-600 dark:text-emerald-400 font-semibold transition';
+                navAnalytics.className = 'flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-medium transition';
+                refreshAll();
+            } else {
+                homeView.classList.add('hidden');
+                analyticsView.classList.remove('hidden');
+                navAnalytics.className = 'flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-emerald-600 dark:text-emerald-400 font-semibold transition';
+                navHome.className = 'flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-medium transition';
+                renderAnalytics();
+            }
+        }
+
+        // Ketik kotak semak pantas tanpa buka modal
+        function quickToggleStatus(event, billId) {
+            event.stopPropagation();
+            const idx = bills.findIndex(b => b.id === billId);
+            if (idx === -1) return;
+
+            const isCurrentlyPaid = bills[idx].status === 'DAH BAYAR';
+            if (isCurrentlyPaid) {
+                bills[idx].status = 'BELUM BAYAR';
+                bills[idx].paidDate = '';
+                showToast(`Status ditukar kepada BELUM BAYAR`, true);
+            } else {
+                bills[idx].status = 'DAH BAYAR';
+                bills[idx].paidDate = getTodayFormatted();
+                if (!bills[idx].method) bills[idx].method = 'Online Transfer';
+                showToast(`✓ ${bills[idx].platform} ditandakan DAH BAYAR`);
+            }
+
+            saveData();
+            refreshAll();
+        }
+
+        // ==========================================
+        // 6. PENGURUSAN MODAL (BUTIRAN, TAMBAH, DATA)
+        // ==========================================
+        function openDetailModal(billId) {
+            const bill = bills.find(b => b.id === billId);
+            if (!bill) return;
+
+            document.getElementById('edit-bill-id').value = bill.id;
+            document.getElementById('modal-platform-badge').textContent = bill.platform;
+            document.getElementById('modal-title').textContent = bill.item;
+            document.getElementById('modal-amount').textContent = formatRM(bill.amount);
+            document.getElementById('modal-due').textContent = bill.dueDate;
+            document.getElementById('modal-installment').textContent = bill.installment;
+            document.getElementById('modal-ref').textContent = bill.reference || '-';
+
+            const radios = document.getElementsByName('edit-status');
+            radios.forEach(r => {
+                r.checked = (r.value === bill.status);
+            });
+
+            document.getElementById('edit-paid-date').value = bill.paidDate || getTodayFormatted();
+            document.getElementById('edit-method').value = bill.method || '';
+
+            togglePaymentFields();
+            document.getElementById('detail-modal').classList.remove('hidden');
+        }
+
+        function togglePaymentFields() {
+            const selectedStatus = document.querySelector('input[name="edit-status"]:checked')?.value;
+            const extraFields = document.getElementById('payment-extra-fields');
+            if (selectedStatus === 'DAH BAYAR') {
+                extraFields.classList.remove('opacity-40', 'pointer-events-none');
+            } else {
+                extraFields.classList.add('opacity-40', 'pointer-events-none');
+            }
+        }
+
+        function saveBillUpdate(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-bill-id').value;
+            const status = document.querySelector('input[name="edit-status"]:checked').value;
+            const paidDate = document.getElementById('edit-paid-date').value.trim();
+            const method = document.getElementById('edit-method').value.trim();
+
+            const idx = bills.findIndex(b => b.id === id);
+            if (idx !== -1) {
+                bills[idx].status = status;
+                bills[idx].paidDate = status === 'DAH BAYAR' ? (paidDate || getTodayFormatted()) : '';
+                bills[idx].method = status === 'DAH BAYAR' ? method : '';
+                saveData();
+                refreshAll();
+                showToast('Rekod bayaran berjaya disimpan');
+            }
+            closeModal('detail-modal');
+        }
+
+        function deleteCurrentBill() {
+            const id = document.getElementById('edit-bill-id').value;
+            bills = bills.filter(b => b.id !== id);
+            saveData();
+            refreshAll();
+            closeModal('detail-modal');
+            showToast('Rekod bil telah dipadam', true);
+        }
+
+        function openAddModal() {
+            renderMonthSelector(); // pastikan pilihan bulan terkini
+            document.getElementById('new-due').value = '';
+            document.getElementById('new-platform').value = '';
+            document.getElementById('new-item').value = '';
+            document.getElementById('new-amount').value = '';
+            document.getElementById('new-installment').value = '1/1';
+            document.getElementById('new-status').value = 'BELUM BAYAR';
+            document.getElementById('new-ref').value = '';
+            document.getElementById('add-modal').classList.remove('hidden');
+        }
+
+        function addNewBill(e) {
+            e.preventDefault();
+            const month = document.getElementById('new-month').value;
+            const dueDate = document.getElementById('new-due').value.trim();
+            const platform = document.getElementById('new-platform').value.trim();
+            const item = document.getElementById('new-item').value.trim();
+            const amount = parseFloat(document.getElementById('new-amount').value);
+            const installment = document.getElementById('new-installment').value.trim() || '1/1';
+            const status = document.getElementById('new-status').value;
+            const reference = document.getElementById('new-ref').value.trim();
+
+            if (!platform || !item || isNaN(amount) || amount <= 0) return;
+
+            const newBill = {
+                id: 'bill-' + Date.now(),
+                month,
+                dueDate,
+                platform,
+                item,
+                installment,
+                amount,
+                status,
+                paidDate: status === 'DAH BAYAR' ? getTodayFormatted() : '',
+                method: status === 'DAH BAYAR' ? 'Online Banking' : '',
+                reference
+            };
+
+            bills.push(newBill);
+            selectedMonth = month;
+            saveData();
+            refreshAll();
+            closeModal('add-modal');
+            showToast(`Bil baharu (${formatRM(amount)}) ditambah!`);
+        }
+
+        function openDataModal() {
+            resetConfirmStage = false;
+            const btn = document.getElementById('reset-confirm-btn');
+            btn.textContent = 'Tetapkan Semula ke Data Asal Google Sheets (v11)';
+            btn.className = 'w-full py-2.5 px-3 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold text-center transition';
+            document.getElementById('data-modal').classList.remove('hidden');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+        }
+
+        // ==========================================
+        // 7. EKSPORT & IMPORT CSV (GOOGLE SHEETS SYNC)
+        // ==========================================
+        function exportCSV() {
+            const headers = [
+                'Bulan', 'Tarikh Due', 'Platform', 'Butiran Bil / Item', 'Ansuran',
+                'Amaun (RM)', 'Status Bayaran', 'Tarikh Bayar', 'Jumlah Telah Dibayar',
+                'Baki Belum Bayar', 'Kaedah Bayaran', 'No. Rujukan'
+            ];
+
+            const rows = bills.map(b => {
+                const isPaid = b.status === 'DAH BAYAR';
+                const paidAmt = isPaid ? b.amount.toFixed(2) : '0.00';
+                const unpaidAmt = isPaid ? '0.00' : b.amount.toFixed(2);
+                return [
+                    b.month,
+                    b.dueDate,
+                    b.platform,
+                    b.item,
+                    b.installment,
+                    b.amount.toFixed(2),
+                    b.status,
+                    b.paidDate || '',
+                    paidAmt,
+                    unpaidAmt,
+                    b.method || '',
+                    b.reference || ''
+                ].map(val => `"${String(val).replace(/"/g, '""')}"`).join(',');
+            });
+
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Monitor_Bil_Bulanan_${getTodayFormatted().replace(/\//g, '-')}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            closeModal('data-modal');
+            showToast('Fail CSV berjaya dimuat turun!');
+        }
+
+        function importCSV(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const text = e.target.result;
+                    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                    if (lines.length < 2) throw new Error('Fail CSV kosong');
+
+                    const importedBills = [];
+                    for (let i = 1; i < lines.length; i++) {
+                        // Parse CSV dengan sokongan tanda petikan berganda
+                        const cols = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || lines[i].split(',');
+                        const clean = cols.map(c => c.replace(/^"|"$/g, '').replace(/""/g, '"').trim());
+
+                        if (clean.length >= 6) {
+                            const rawMonth = clean[0].replace(' ', '_');
+                            const matchedMonth = MONTHS_LIST.find(m => m.id.toLowerCase() === rawMonth.toLowerCase() || m.label.toLowerCase() === clean[0].toLowerCase());
+                            const monthId = matchedMonth ? matchedMonth.id : selectedMonth;
+                            const amt = parseFloat(clean[5].replace(/[^0-9.-]+/g, '')) || 0;
+
+                            if (amt > 0) {
+                                importedBills.push({
+                                    id: 'imp-' + Date.now() + '-' + i,
+                                    month: monthId,
+                                    dueDate: clean[1] || '-',
+                                    platform: clean[2] || 'Lain-lain',
+                                    item: clean[3] || 'Item Bil',
+                                    installment: clean[4] || '1/1',
+                                    amount: amt,
+                                    status: (clean[6] && clean[6].toUpperCase().includes('DAH')) ? 'DAH BAYAR' : 'BELUM BAYAR',
+                                    paidDate: clean[7] || '',
+                                    method: clean[10] || '',
+                                    reference: clean[11] || ''
+                                });
+                            }
+                        }
+                    }
+
+                    if (importedBills.length > 0) {
+                        bills = importedBills;
+                        saveData();
+                        refreshAll();
+                        closeModal('data-modal');
+                        showToast(`${importedBills.length} rekod bil berjaya diimport!`);
+                    } else {
+                        showToast('Tiada rekod sah ditemui dalam fail CSV', true);
+                    }
+                } catch (err) {
+                    showToast('Ralat membaca fail CSV', true);
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function handleResetData() {
+            const btn = document.getElementById('reset-confirm-btn');
+            if (!resetConfirmStage) {
+                resetConfirmStage = true;
+                btn.textContent = 'Ketik sekali lagi untuk sahkan tetapan semula';
+                btn.className = 'w-full py-2.5 px-3 rounded-xl bg-rose-600 text-white font-bold text-center transition';
+                return;
+            }
+            bills = JSON.parse(JSON.stringify(INITIAL_BILLS));
+            saveData();
+            refreshAll();
+            closeModal('data-modal');
+            showToast('Data asal Google Sheets (v11) dipulihkan');
+        }
+
+        // ==========================================
+        // 8. TEMA GELAP / TERANG (DARK MODE)
+        // ==========================================
+        function initTheme() {
+            const savedTheme = localStorage.getItem(THEME_KEY);
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('theme-icon').setAttribute('data-lucide', 'sun');
+            } else {
+                document.documentElement.classList.remove('dark');
+                document.getElementById('theme-icon').setAttribute('data-lucide', 'moon');
+            }
+        }
+
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+            document.getElementById('theme-icon').setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+            lucide.createIcons();
+        }
+
+        // Tutup modal apabila ketik latar belakang gelap
+        ['detail-modal', 'add-modal', 'data-modal'].forEach(id => {
+            document.getElementById(id).addEventListener('click', function(e) {
+                if (e.target === this) closeModal(id);
+            });
+        });
+
+        // Mulakan Aplikasi
+        window.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            loadData();
+            refreshAll();
+            lucide.createIcons();
+        });
+
+        // Pendaftaran Service Worker untuk sokongan PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            });
+        }
+    </script>
+</body>
+</html>
